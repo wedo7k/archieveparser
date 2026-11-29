@@ -1,0 +1,100 @@
+"""Запуск всего.
+  python main.py login   — открыть Chrome-профиль бота и вручную войти в Threads и LinkedIn (1 раз)
+  python main.py         — работать (Telegram постоянно, Threads/LinkedIn по расписанию)
+  python main.py tg      — только Telegram
+  python main.py test-tg — один прогон публичных Telegram-каналов (без входа)
+  python main.py test-djinni — один прогон Djinni
+  python main.py djinni  — только Djinni, круглосуточно, раз в ~15 минут
+"""
+import asyncio
+import datetime as dt
+import logging
+import random
+import sys
+
+from common import CFG
+
+log = logging.getLogger("main")
+
+
+def in_active_hours() -> bool:
+    a, b = CFG["schedule"]["active_hours"]
+    return a <= dt.datetime.now().hour < b
+
+
+async def loop_every(name, coro_fn, minutes_range, start_delay=(1, 10), always=False):
+    await asyncio.sleep(random.uniform(*start_delay) * 60)
+    while True:
+        if always or in_active_hours():  # always=True: без ночной паузы (Djinni без входа)
+            log.info("Старт сессии %s", name)
+            await coro_fn()
+        wait = random.uniform(*minutes_range)
+        log.info("%s: следующая сессия через %.0f мин", name, wait)
+        await asyncio.sleep(wait * 60)
+
+
+async def login_mode():
+    from browser import get_context
+    ctx = await get_context()
+    p1 = await ctx.new_page()
+    await p1.goto("https://www.threads.com/login")
+    p2 = await ctx.new_page()
+    await p2.goto("https://www.linkedin.com/login")
+    print("\nВойди вручную в оба сайта в открытом окне. Потом нажми Enter здесь.")
+    await asyncio.get_event_loop().run_in_executor(None, input)
+    await ctx.close()
+
+
+async def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if mode == "login":
+        return await login_mode()
+    if mode == "test-threads":  # один прогон только Threads
+        from threads_scraper import run_threads_session
+        await run_threads_session()
+        print("\nТест Threads завершён.")
+        return
+    if mode == "test-tg":  # один прогон публичных TG-каналов без входа
+        from tg_web_scraper import run_tg_web_session
+        await run_tg_web_session()
+        print("\nТест Telegram завершён.")
+        return
+    if mode == "test-djinni":  # один прогон Djinni
+        from djinni_scraper import run_djinni_session
+        await run_djinni_session()
+        print("\nТест Djinni завершён.")
+        return
+    if mode == "test":  # один прогон Threads + LinkedIn прямо сейчас, без Telegram
+        from linkedin_scraper import run_linkedin_session
+        from threads_scraper import run_threads_session
+        await run_threads_session()
+        await run_linkedin_session()
+        print("\nТест завершён.")
+        return
+
+    tasks = []
+    if CFG["telegram"].get("api_id"):  # Telegram через аккаунт (нужны api_id/api_hash)
+        from tg_listener import run_telegram
+        tasks.append(asyncio.create_task(run_telegram()))
+    if mode == "all":
+        from linkedin_scraper import run_linkedin_session
+        from threads_scraper import run_threads_session
+        s = CFG["schedule"]
+        tasks.append(asyncio.create_task(loop_every("Threads", run_threads_session, s["threads_every_min"], (1, 5))))
+        tasks.append(asyncio.create_task(loop_every("LinkedIn", run_linkedin_session, s["linkedin_every_min"], (10, 30))))
+    if mode in ("all", "djinni") and CFG.get("djinni", {}).get("enabled", True):
+        from djinni_scraper import run_djinni_session
+        tasks.append(asyncio.create_task(loop_every("Djinni", run_djinni_session,
+                                                    CFG.get("djinni", {}).get("every_min", [14, 16]), (0, 0), always=True)))
+    if mode in ("all", "djinni", "tg") and CFG.get("tg_web", {}).get("channels"):
+        from tg_web_scraper import run_tg_web_session  # публичные каналы без входа
+        tasks.append(asyncio.create_task(loop_every("TG-web", run_tg_web_session,
+                                                    CFG["tg_web"].get("every_min", [4, 6]), (0, 0), always=True)))
+    await asyncio.gather(*tasks)
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass
