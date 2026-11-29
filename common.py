@@ -26,6 +26,8 @@ if os.environ.get("TG_SOURCES"):  # через запятую: username, ссы�
     CFG["telegram"]["sources"] = [x.strip() for x in os.environ["TG_SOURCES"].split(",") if x.strip()]
 if os.environ.get("ANTHROPIC_API_KEY"):  # ключ ИИ на сервере -> фильтр включается сам
     CFG.setdefault("ai", {}).update(enabled=True, api_key=os.environ["ANTHROPIC_API_KEY"])
+if os.environ.get("DEEPSEEK_API_KEY"):  # дешёвый ИИ: DeepSeek
+    CFG.setdefault("ai", {}).update(enabled=True, provider="deepseek", api_key=os.environ["DEEPSEEK_API_KEY"])
 DATA = Path(os.environ.get("DATA_DIR", BASE))  # на сервере — постоянный диск, чтобы не было повторов после перезапуска
 DATA.mkdir(parents=True, exist_ok=True)
 
