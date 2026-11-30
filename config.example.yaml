@@ -126,6 +126,12 @@ tg_web:
   every_min: [4, 6]    # проверка примерно раз в 5 минут
   channels:           # username каналов без @
     - finance_igaming
+    - AFF_HUNTER
+    - hr_affiliate
+    - affy_hr
+    - CPA_TRAFFIC_HR
+    - aff_search
+    - kashjob
 
 # ===== Djinni (вакансии, через RSS: без браузера и без входа) =====
 # Категория уже означает дизайн, поэтому слово "креатив" не обязательно,
