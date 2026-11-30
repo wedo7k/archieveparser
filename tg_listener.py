@@ -21,7 +21,18 @@ async def run_telegram():
     sess = StringSession(tg["session_string"]) if tg.get("session_string") else str(BASE / tg["session_name"])
     client = TelegramClient(sess, tg["api_id"], tg["api_hash"])
     await client.start()  # первый раз спросит телефон и код в консоли
-    sources = [int(x) if str(x).lstrip("-").isdigit() else x for x in tg.get("sources") or []] or None
+    raw = [int(x) if str(x).lstrip("-").isdigit() else x for x in tg.get("sources") or []]
+    sources = []
+    for src in raw:  # проверяем каждый чат: видит ли его аккаунт
+        try:
+            ent = await client.get_entity(src)
+            sources.append(ent)
+            log.info("TG чат OK: %s (%s)", src, getattr(ent, "title", "") or getattr(ent, "username", ""))
+        except Exception as e:
+            log.warning("TG чат НЕ доступен: %s — аккаунт не состоит в нём или имя неверное (%s)", src, e)
+    if raw and not sources:
+        log.warning("Ни один чат из TG_SOURCES не доступен — слушаю все чаты аккаунта")
+    sources = sources or None
 
     @client.on(events.NewMessage(chats=sources))
     async def handler(event):
@@ -32,7 +43,8 @@ async def run_telegram():
         if getattr(chat, "id", None) and str(chat.id) in str(tg["target_chat_id"]):
             return  # не реагируем на свою же группу
         author = getattr(chat, "title", None) or getattr(chat, "username", "") or ""
-        await handle_post("Telegram", author, text, _link(chat, event.id))
+        if not await handle_post("Telegram", author, text, _link(chat, event.id)):
+            log.debug("TG %s: сообщение не подошло", author)
 
-    log.info("Telegram listener started (%s)", sources or "all chats")
+    log.info("Telegram listener started: слушаю %s", f"{len(sources)} чатов" if sources else "все чаты аккаунта")
     await client.run_until_disconnected()

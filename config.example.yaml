@@ -123,7 +123,7 @@ linkedin_likes:
 
 # ===== Telegram БЕЗ входа (публичные каналы через t.me/s/канал) =====
 tg_web:
-  every_min: [4, 6]    # проверка примерно раз в 5 минут
+  every_min: [8, 12]   # проверка примерно раз в 10 минут
   channels:           # username каналов без @
     - finance_igaming
     - AFF_HUNTER
