@@ -1,7 +1,9 @@
 """Один постоянный профиль Chrome для Threads и LinkedIn (логин руками, куки сохраняются)."""
 import asyncio
 import logging
+import os
 import random
+from pathlib import Path
 
 from playwright.async_api import async_playwright
 
@@ -17,14 +19,23 @@ async def get_context():
     global _pw, _ctx
     if _ctx is None:
         _pw = await async_playwright().start()
+        cookie = os.environ.get("LINKEDIN_COOKIE", "").strip()
+        if cookie:  # сервер (Railway): встроенный Chromium без окна + вход по куке li_at
+            profile = Path(os.environ.get("DATA_DIR", BASE)) / "browser_profile"
+            extra = {"headless": True, "args": ["--disable-blink-features=AutomationControlled", "--no-sandbox"]}
+        else:  # свой ПК: настоящий Chrome с окном
+            profile = BASE / CFG["browser"]["profile_dir"]
+            extra = {"channel": "chrome", "headless": CFG["browser"].get("headless", False),
+                     "args": ["--disable-blink-features=AutomationControlled"]}
         _ctx = await _pw.chromium.launch_persistent_context(
-            user_data_dir=str((BASE / CFG["browser"]["profile_dir"]).resolve()),
-            channel="chrome",  # настоящий установленный Chrome
-            headless=CFG["browser"].get("headless", False),
+            user_data_dir=str(profile.resolve()),
             viewport={"width": random.choice([1280, 1366, 1440]), "height": random.choice([768, 800, 900])},
-            args=["--disable-blink-features=AutomationControlled"],
             ignore_default_args=["--enable-automation"],
+            **extra,
         )
+        if cookie:
+            await _ctx.add_cookies([{"name": "li_at", "value": cookie, "domain": ".linkedin.com", "path": "/",
+                                     "secure": True, "httpOnly": True, "sameSite": "None"}])
     return _ctx
 
 
@@ -36,7 +47,9 @@ async def check_blocked(page, platform: str) -> bool:
     url = page.url.lower()
     if any(m in url for m in BLOCK_MARKERS):
         log.warning("%s: проверка/логин: %s", platform, page.url)
-        await notify(f"⚠️ {platform}: требуется вход или проверка. Открой Chrome-профиль бота и пройди её вручную. "
+        how = ("Запусти ПОЛУЧИТЬ_LINKEDIN_COOKIE.bat и обнови LINKEDIN_COOKIE в Railway."
+               if os.environ.get("LINKEDIN_COOKIE") else "Открой Chrome-профиль бота и пройди её вручную.")
+        await notify(f"⚠️ {platform}: требуется вход или проверка. {how} "
                      f"Сессии {platform} приостановлены до перезапуска.")
         return True
     return False

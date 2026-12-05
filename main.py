@@ -5,10 +5,12 @@
   python main.py test-tg — один прогон публичных Telegram-каналов (без входа)
   python main.py test-djinni — один прогон Djinni
   python main.py djinni  — только Djinni, круглосуточно, раз в ~15 минут
+  python main.py linkedin — только LinkedIn (на своём ПК; Djinni/Telegram работают на сервере)
 """
 import asyncio
 import datetime as dt
 import logging
+import os
 import random
 import sys
 
@@ -45,6 +47,24 @@ async def login_mode():
     await ctx.close()
 
 
+async def ensure_linkedin_login():
+    """Если вход в LinkedIn не выполнен — открыть окно и ждать, пока человек сам введёт почту и пароль."""
+    from browser import get_context
+    ctx = await get_context()
+    page = await ctx.new_page()
+    await page.goto("https://www.linkedin.com/feed/", wait_until="domcontentloaded")
+    await asyncio.sleep(5)
+    if "/feed" in page.url:
+        print("LinkedIn: вход уже выполнен.")
+    else:
+        await page.goto("https://www.linkedin.com/login")
+        print(">>> Введи почту и пароль LinkedIn в открывшемся окне (и код, если попросит). Жду...")
+        while "/feed" not in page.url:
+            await asyncio.sleep(3)
+        print("LinkedIn: вход выполнен! Начинаю работу.")
+    await page.close()
+
+
 async def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "all"
     if mode == "login":
@@ -73,6 +93,11 @@ async def main():
         return
 
     tasks = []
+    if mode == "linkedin":  # только LinkedIn, без дублей с сервером
+        from linkedin_scraper import run_linkedin_session
+        await ensure_linkedin_login()
+        await loop_every("LinkedIn", run_linkedin_session, CFG["schedule"]["linkedin_every_min"], (0, 1))
+        return
     if CFG["telegram"].get("api_id"):  # Telegram через аккаунт (нужны api_id/api_hash)
         from tg_listener import run_telegram
         tasks.append(asyncio.create_task(run_telegram()))
@@ -86,6 +111,10 @@ async def main():
         from djinni_scraper import run_djinni_session
         tasks.append(asyncio.create_task(loop_every("Djinni", run_djinni_session,
                                                     CFG.get("djinni", {}).get("every_min", [14, 16]), (0, 0), always=True)))
+    if mode == "djinni" and os.environ.get("LINKEDIN_COOKIE"):  # LinkedIn на сервере по куке
+        from linkedin_scraper import run_linkedin_session
+        tasks.append(asyncio.create_task(loop_every("LinkedIn", run_linkedin_session,
+                                                    CFG["schedule"]["linkedin_every_min"], (1, 3))))
     if mode in ("all", "djinni", "tg") and CFG.get("tg_web", {}).get("channels"):
         from tg_web_scraper import run_tg_web_session  # публичные каналы без входа
         tasks.append(asyncio.create_task(loop_every("TG-web", run_tg_web_session,

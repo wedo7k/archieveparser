@@ -1,0 +1,12 @@
+# секреты и личные данные — НИКОГДА не в git
+config.yaml
+*.session
+*.session-journal
+chrome_profile/
+posts.db
+parser.log
+__pycache__/
+парсер_для_отправки/
+парсер_для_отправки.zip
+tg_session_string.txt
+linkedin_cookie.txt
