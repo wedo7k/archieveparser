@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import random
+from urllib.parse import unquote, urlsplit
 from pathlib import Path
 
 from playwright.async_api import async_playwright
@@ -14,6 +15,21 @@ log = logging.getLogger("browser")
 _pw = None
 _ctx = None
 _lock = asyncio.Lock()  # браузер используют по очереди, не параллельно — так естественнее
+
+
+def _proxy():
+    """LINKEDIN_PROXY (Railway) или файл linkedin_proxy.txt (ПК): http://логин:пароль@хост:порт"""
+    raw = os.environ.get("LINKEDIN_PROXY", "").strip()
+    f = BASE / "linkedin_proxy.txt"
+    if not raw and f.exists():
+        raw = f.read_text(encoding="utf-8").strip()
+    if not raw:
+        return None
+    u = urlsplit(raw if "://" in raw else "http://" + raw)
+    out = {"server": f"{u.scheme}://{u.hostname}:{u.port}"}
+    if u.username:
+        out.update(username=unquote(u.username), password=unquote(u.password or ""))
+    return out
 
 
 def _parse_cookie(raw: str) -> list:
@@ -51,6 +67,7 @@ async def get_context():
             user_data_dir=str(profile.resolve()),
             viewport={"width": random.choice([1280, 1366, 1440]), "height": random.choice([768, 800, 900])},
             ignore_default_args=["--enable-automation"],
+            **({"proxy": _proxy()} if _proxy() else {}),
             **extra,
         )
         if cookie:
