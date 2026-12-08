@@ -1,5 +1,6 @@
 """Один постоянный профиль Chrome для Threads и LinkedIn (логин руками, куки сохраняются)."""
 import asyncio
+import json
 import logging
 import os
 import random
@@ -15,6 +16,21 @@ _ctx = None
 _lock = asyncio.Lock()  # браузер используют по очереди, не параллельно — так естественнее
 
 
+def _parse_cookie(raw: str) -> list:
+    """LINKEDIN_COOKIE: либо весь набор кук (JSON из linkedin_cookie.py), либо одно значение li_at."""
+    raw = raw.strip().strip('"').strip("'")
+    if raw.startswith("["):
+        out = []
+        for c in json.loads(raw):
+            c = {k: c[k] for k in ("name", "value", "domain", "path", "secure", "httpOnly") if k in c}
+            c["sameSite"] = "None"
+            c["secure"] = True
+            out.append(c)
+        return out
+    return [{"name": "li_at", "value": raw, "domain": ".linkedin.com", "path": "/",
+             "secure": True, "httpOnly": True, "sameSite": "None"}]
+
+
 async def get_context():
     global _pw, _ctx
     if _ctx is None:
@@ -22,7 +38,11 @@ async def get_context():
         cookie = os.environ.get("LINKEDIN_COOKIE", "").strip()
         if cookie:  # сервер (Railway): встроенный Chromium без окна + вход по куке li_at
             profile = Path(os.environ.get("DATA_DIR", BASE)) / "browser_profile"
-            extra = {"headless": True, "args": ["--disable-blink-features=AutomationControlled", "--no-sandbox"]}
+            extra = {"headless": True, "args": ["--disable-blink-features=AutomationControlled", "--no-sandbox"],
+                     # без "HeadlessChrome" в user-agent, иначе LinkedIn гоняет по кругу редиректов
+                     "user_agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                                    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"),
+                     "locale": "ru-RU", "timezone_id": "Europe/Kyiv"}
         else:  # свой ПК: настоящий Chrome с окном
             profile = BASE / CFG["browser"]["profile_dir"]
             extra = {"channel": "chrome", "headless": CFG["browser"].get("headless", False),
@@ -34,8 +54,8 @@ async def get_context():
             **extra,
         )
         if cookie:
-            await _ctx.add_cookies([{"name": "li_at", "value": cookie, "domain": ".linkedin.com", "path": "/",
-                                     "secure": True, "httpOnly": True, "sameSite": "None"}])
+            await _ctx.clear_cookies()  # старые куки из прошлых запусков ломают вход
+            await _ctx.add_cookies(_parse_cookie(cookie))
     return _ctx
 
 
