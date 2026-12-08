@@ -111,6 +111,9 @@ async def main():
         from djinni_scraper import run_djinni_session
         tasks.append(asyncio.create_task(loop_every("Djinni", run_djinni_session,
                                                     CFG.get("djinni", {}).get("every_min", [14, 16]), (0, 0), always=True)))
+    if mode == "djinni":
+        log.info("LinkedIn: %s", "ВКЛ (LINKEDIN_COOKIE задан)" if os.environ.get("LINKEDIN_COOKIE")
+                 else "ВЫКЛ — нет переменной LINKEDIN_COOKIE в Railway")
     if mode == "djinni" and os.environ.get("LINKEDIN_COOKIE"):  # LinkedIn на сервере по куке
         from linkedin_scraper import run_linkedin_session
         tasks.append(asyncio.create_task(loop_every("LinkedIn", run_linkedin_session,

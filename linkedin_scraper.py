@@ -107,7 +107,8 @@ async def run_linkedin_session():
         return
     _sessions_today["n"] += 1
     lim = CFG["limits"]
-    kws = random.sample(CFG["search_queries"], min(lim["linkedin_searches_per_session"], len(CFG["search_queries"])))
+    kws = list(CFG["search_queries"])  # все запросы каждую сессию, в случайном порядке
+    random.shuffle(kws)
 
     async with _lock:
         ctx = await get_context()
@@ -131,9 +132,13 @@ async def run_linkedin_session():
                     return
                 await h.human_scroll(page, random.randint(*lim["scrolls_per_search"]))
                 posts = await page.evaluate(EXTRACT_JS)
-                sent = 0
+                if not posts:  # диагностика: что вообще показал LinkedIn
+                    body = await page.evaluate("() => document.body.innerText.slice(0, 300)")
+                    log.warning("LinkedIn '%s': карточек не найдено. URL=%s | %s", kw, page.url, body.replace(chr(10), ' '))
+                sent = matched = 0
                 for i, p in enumerate(posts):
                     found = match_keywords(p["text"])
+                    matched += bool(found)
                     lines = p["text"].splitlines()
                     title = next((l for l in lines if l.strip()), "Пост")[:150]
                     body = "\n".join(lines[1:])
@@ -146,8 +151,8 @@ async def run_linkedin_session():
                         sent += 1
                         if _can_like():
                             await _like(page, i)
-                log.info("LinkedIn '%s': %d постов, %d новых", kw, len(posts), sent)
-                await h.pause(40, 120)  # длинная пауза между поисками
+                log.info("LinkedIn '%s': %d постов, %d по словам, %d отправлено", kw, len(posts), matched, sent)
+                await h.pause(30, 70)  # пауза пауза между поисками
         except Exception as e:
             log.exception("LinkedIn error: %s", e)
         finally:
