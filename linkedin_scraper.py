@@ -8,6 +8,7 @@ import humanize as h
 from browser import _lock, check_blocked, get_context
 from common import CFG, handle_post, match_keywords
 from djinni_scraper import summarize
+import linkedin_login
 
 log = logging.getLogger("linkedin")
 blocked = False
@@ -94,6 +95,15 @@ async def _like(page, idx: int):
         log.warning("LinkedIn: лайк не получился: %s", e)
 
 
+async def _relogin(page) -> bool:
+    """Сервер с LINKEDIN_EMAIL: войти заново. Без него — как раньше: стоп до перезапуска."""
+    global blocked
+    if linkedin_login.enabled():
+        return await linkedin_login.login(page)
+    blocked = True
+    return False
+
+
 def _can_run_today() -> bool:
     today = dt.date.today()
     if _sessions_today["date"] != today:
@@ -117,8 +127,7 @@ async def run_linkedin_session():
             # Сначала ведём себя как обычный человек: открыли ленту, полистали
             await page.goto("https://www.linkedin.com/feed/", wait_until="domcontentloaded")
             await h.pause(5, 12)
-            if await check_blocked(page, "LinkedIn"):
-                blocked = True
+            if await check_blocked(page, "LinkedIn") and not await _relogin(page):
                 return
             await h.human_scroll(page, random.randint(2, 4))
 
@@ -128,8 +137,13 @@ async def run_linkedin_session():
                 await page.goto(url, wait_until="domcontentloaded")
                 await h.pause(6, 14)
                 if await check_blocked(page, "LinkedIn"):
-                    blocked = True
-                    return
+                    if not await _relogin(page):
+                        return
+                    await page.goto(url, wait_until="domcontentloaded")
+                    await h.pause(6, 14)
+                    if await check_blocked(page, "LinkedIn"):
+                        log.warning("LinkedIn: после входа поиск снова требует вход — стоп до следующей сессии")
+                        return
                 await h.human_scroll(page, random.randint(*lim["scrolls_per_search"]))
                 posts = await page.evaluate(EXTRACT_JS)
                 if not posts:  # диагностика: что вообще показал LinkedIn

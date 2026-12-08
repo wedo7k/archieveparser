@@ -52,7 +52,7 @@ async def get_context():
     if _ctx is None:
         _pw = await async_playwright().start()
         cookie = os.environ.get("LINKEDIN_COOKIE", "").strip()
-        if cookie:  # сервер (Railway): встроенный Chromium без окна + вход по куке li_at
+        if cookie or os.environ.get("LINKEDIN_EMAIL"):  # сервер (Railway): встроенный Chromium без окна + вход по куке li_at
             profile = Path(os.environ.get("DATA_DIR", BASE)) / "browser_profile"
             extra = {"headless": True, "args": ["--disable-blink-features=AutomationControlled", "--no-sandbox"],
                      # без "HeadlessChrome" в user-agent, иначе LinkedIn гоняет по кругу редиректов
@@ -70,7 +70,7 @@ async def get_context():
             **({"proxy": _proxy()} if _proxy() else {}),
             **extra,
         )
-        if cookie:
+        if cookie and not os.environ.get("LINKEDIN_EMAIL"):  # при входе паролем храним сессию в /data
             await _ctx.clear_cookies()  # старые куки из прошлых запусков ломают вход
             await _ctx.add_cookies(_parse_cookie(cookie))
     return _ctx
@@ -84,6 +84,8 @@ async def check_blocked(page, platform: str) -> bool:
     url = page.url.lower()
     if any(m in url for m in BLOCK_MARKERS):
         log.warning("%s: проверка/логин: %s", platform, page.url)
+        if platform == "LinkedIn" and os.environ.get("LINKEDIN_EMAIL"):
+            return True  # на сервере вход сделает linkedin_login, без лишнего сообщения
         how = ("Запусти ПОЛУЧИТЬ_LINKEDIN_COOKIE.bat и обнови LINKEDIN_COOKIE в Railway."
                if os.environ.get("LINKEDIN_COOKIE") else "Открой Chrome-профиль бота и пройди её вручную.")
         await notify(f"⚠️ {platform}: требуется вход или проверка. {how} "
