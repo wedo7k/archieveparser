@@ -49,6 +49,37 @@ async def _get_code(offset: int):
     return None, offset
 
 
+EMAIL_IN = ('input[name="session_key"], #username, input[autocomplete="username"], '
+            'input[type="email"], input[autocomplete="webauthn"]')
+PASS_IN = 'input[name="session_password"], #password, input[type="password"]'
+OTHER_ACC = ("Войти с другой учётной записью", "Войти в другой аккаунт", "Sign in using another account",
+             "Use another account", "Другая учетная запись")
+
+
+async def _fill_form(page):
+    """Разные варианты страницы входа LinkedIn: обычная, «с возвращением» (выбор аккаунта), сначала почта."""
+    if not await page.locator(EMAIL_IN).count():
+        for t in OTHER_ACC:  # страница «С возвращением» — выбрать другой аккаунт
+            el = page.get_by_text(t, exact=False)
+            if await el.count():
+                await el.first.click()
+                await asyncio.sleep(3)
+                break
+    email = page.locator(EMAIL_IN).first
+    await email.wait_for(state="visible", timeout=20000)
+    await email.click()
+    await email.fill(os.environ["LINKEDIN_EMAIL"])
+    await asyncio.sleep(1.2)
+    pw = page.locator(PASS_IN).first
+    if not await pw.is_visible():  # сначала только почта → «Далее»
+        await page.keyboard.press("Enter")
+        await pw.wait_for(state="visible", timeout=20000)
+    await pw.click()
+    await pw.fill(os.environ["LINKEDIN_PASSWORD"])
+    await asyncio.sleep(0.8)
+    await page.keyboard.press("Enter")
+
+
 async def login(page) -> bool:
     """True — вошли (url содержит /feed)."""
     if not enabled():
@@ -59,13 +90,10 @@ async def login(page) -> bool:
     if "/feed" in page.url:
         return True
     try:
-        await page.fill("#username", os.environ["LINKEDIN_EMAIL"])
-        await asyncio.sleep(1.2)
-        await page.fill("#password", os.environ["LINKEDIN_PASSWORD"])
-        await asyncio.sleep(0.8)
-        await page.click('button[type="submit"]')
+        await _fill_form(page)
     except Exception as e:
-        log.warning("LinkedIn: форма входа не найдена: %s (url %s)", e, page.url)
+        txt = await page.evaluate("() => document.body.innerText.slice(0, 400)")
+        log.warning("LinkedIn: форма входа не найдена: %s (url %s) | %s", e, page.url, txt.replace(chr(10), " "))
     await asyncio.sleep(8)
 
     offset = await _skip_old_updates()
