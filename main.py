@@ -119,6 +119,13 @@ async def main():
         from linkedin_scraper import run_linkedin_session
         tasks.append(asyncio.create_task(loop_every("LinkedIn", run_linkedin_session,
                                                     CFG["schedule"]["linkedin_every_min"], (1, 3))))
+    if mode in ("all", "djinni"):
+        import google_linkedin
+        log.info("LinkedIn через Google: %s", ("ВКЛ (DuckDuckGo" + (" + Google)" if google_linkedin._serper_on() else ", Google — нет SERPER_API_KEY)")) if google_linkedin.enabled() else "ВЫКЛ")
+        if google_linkedin.enabled():
+            tasks.append(asyncio.create_task(loop_every(
+                "Google-LinkedIn", google_linkedin.run_google_linkedin_session,
+                CFG.get("google_linkedin", {}).get("every_min", [170, 190]), (0, 1), always=True)))
     if mode in ("all", "djinni", "tg") and CFG.get("tg_web", {}).get("channels"):
         from tg_web_scraper import run_tg_web_session  # публичные каналы без входа
         tasks.append(asyncio.create_task(loop_every("TG-web", run_tg_web_session,

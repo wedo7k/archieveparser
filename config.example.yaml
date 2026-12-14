@@ -173,3 +173,10 @@ djinni:
     - ad accounts
     - buyer
     - smm specialist
+
+# ===== Посты LinkedIn через поиск (DuckDuckGo бесплатно + Google/Serper если есть ключ) =====
+google_linkedin:
+  enabled: true       # DuckDuckGo бесплатно, без ключа
+  api_key: ""          # ключ с serper.dev (на сервере — переменная SERPER_API_KEY)
+  every_min: [170, 190] # примерно раз в 3 часа: 10 запросов x 8 раз = ~2400 в месяц (бесплатно 2500)
+  period: "qdr:w"       # qdr:w — посты за неделю (Google находит их с опозданием), qdr:d — за сутки
