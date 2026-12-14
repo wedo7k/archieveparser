@@ -69,6 +69,34 @@ async def _ddg(s, kw):
     return out
 
 
+_serper_plain = False  # бесплатный тариф Serper не разрешает site: и фильтр по дате
+
+
+async def _serper(s, kw, period):
+    global _serper_plain
+    for _ in range(2):
+        body = ({"q": f"linkedin posts {kw}", "num": 20} if _serper_plain
+                else {"q": f"site:linkedin.com/posts {kw}", "tbs": period, "num": 20})
+        try:
+            async with s.post(API, headers={"X-API-KEY": _key(), "Content-Type": "application/json"}, json=body) as r:
+                if r.status == 400 and not _serper_plain:
+                    log.info("Serper: бесплатный тариф — ищу без site:/даты")
+                    _serper_plain = True
+                    continue
+                if r.status != 200:
+                    log.warning("Serper %s: %s", r.status, (await r.text())[:200])
+                    return []
+                out = []
+                for it in (await r.json()).get("organic", []):
+                    sn = it.get("snippet", "") + (f"\n(в Google: {it['date']})" if it.get("date") else "")
+                    out.append((it.get("link", ""), it.get("title", ""), sn))
+                return out
+        except Exception as e:
+            log.warning("Serper ошибка '%s': %s", kw, e)
+            return []
+    return []
+
+
 async def run_google_linkedin_session():
     gl = CFG.get("google_linkedin", {})
     period = gl.get("period", "qdr:w")  # qdr:d — сутки, qdr:w — неделя
@@ -85,17 +113,7 @@ async def run_google_linkedin_session():
             except Exception as e:
                 log.warning("DuckDuckGo ошибка '%s': %s", kw, e)
             if _serper_on():
-                try:
-                    async with s.post(API, headers={"X-API-KEY": _key(), "Content-Type": "application/json"},
-                                      json={"q": f"site:linkedin.com/posts {kw}", "tbs": period, "num": 20}) as r:
-                        if r.status == 200:
-                            for it in (await r.json()).get("organic", []):
-                                sn = it.get("snippet", "") + (f"\n(в Google: {it['date']})" if it.get("date") else "")
-                                items.append((it.get("link", ""), it.get("title", ""), sn))
-                        else:
-                            log.warning("Serper %s: %s", r.status, (await r.text())[:200])
-                except Exception as e:
-                    log.warning("Serper ошибка '%s': %s", kw, e)
+                items += await _serper(s, kw, period)
             found, seen = 0, set()
             for url, title, snip in items:
                 url = url.split("?")[0]
