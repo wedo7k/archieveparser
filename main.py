@@ -132,6 +132,13 @@ async def main():
             tasks.append(asyncio.create_task(loop_every(
                 "Google-LinkedIn", google_linkedin.run_google_linkedin_session,
                 CFG.get("google_linkedin", {}).get("every_min", [170, 190]), (0, 1), always=True)))
+    if mode in ("all", "djinni"):
+        import jobboards_scraper
+        log.info("DOU и InGame Job: %s", "ВКЛ" if jobboards_scraper.enabled() else "ВЫКЛ")
+        if jobboards_scraper.enabled():
+            tasks.append(asyncio.create_task(loop_every(
+                "DOU+InGameJob", jobboards_scraper.run_jobboards_session,
+                (CFG.get("job_boards") or {}).get("every_min", [55, 70]), (0, 1), always=True)))
     if mode in ("all", "djinni", "tg") and CFG.get("tg_web", {}).get("channels"):
         from tg_web_scraper import run_tg_web_session  # публичные каналы без входа
         tasks.append(asyncio.create_task(loop_every("TG-web", run_tg_web_session,

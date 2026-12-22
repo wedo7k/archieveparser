@@ -188,3 +188,9 @@ apify_linkedin:
   every_hours: 12           # как часто искать
   max_posts: 10             # постов на один запрос; 10 запросов x 10 x 2 раза в день = до ~$4.2 в месяц
   period: "PAST_24_HOURS"   # или PAST_WEEK
+
+# ===== DOU и InGame Job (бесплатно, без ключей) =====
+job_boards:
+  enabled: true
+  every_min: [55, 70]   # примерно раз в час
+  max_age_days: 14      # вакансии DOU старше не присылать
