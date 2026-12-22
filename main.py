@@ -120,6 +120,12 @@ async def main():
         tasks.append(asyncio.create_task(loop_every("LinkedIn", run_linkedin_session,
                                                     CFG["schedule"]["linkedin_every_min"], (1, 3))))
     if mode in ("all", "djinni"):
+        import apify_linkedin
+        log.info("LinkedIn через Apify: %s", "ВКЛ" if apify_linkedin.enabled() else "ВЫКЛ — нет APIFY_TOKEN")
+        if apify_linkedin.enabled():  # проверка раз в 30 мин, сам поиск — раз в every_hours
+            tasks.append(asyncio.create_task(loop_every(
+                "Apify-LinkedIn", apify_linkedin.run_apify_session, (30, 30), (0, 1), always=True)))
+    if mode in ("all", "djinni") and not apify_linkedin.enabled():  # запасной вариант, если нет Apify
         import google_linkedin
         log.info("LinkedIn через Google: %s", ("ВКЛ (DuckDuckGo" + (" + Google)" if google_linkedin._serper_on() else ", Google — нет SERPER_API_KEY)")) if google_linkedin.enabled() else "ВЫКЛ")
         if google_linkedin.enabled():

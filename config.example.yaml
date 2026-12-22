@@ -180,3 +180,11 @@ google_linkedin:
   api_key: ""          # ключ с serper.dev (на сервере — переменная SERPER_API_KEY)
   every_min: [170, 190] # примерно раз в 3 часа: 10 запросов x 8 раз = ~2400 в месяц (бесплатно 2500)
   period: "qdr:w"       # qdr:w — посты за неделю (Google находит их с опозданием), qdr:d — за сутки
+
+# ===== Свежие посты LinkedIn через Apify (без входа). Если включено, поиск через Google не запускается =====
+apify_linkedin:
+  enabled: true
+  token: ""                 # на сервере — переменная APIFY_TOKEN
+  every_hours: 12           # как часто искать
+  max_posts: 10             # постов на один запрос; 10 запросов x 10 x 2 раза в день = до ~$4.2 в месяц
+  period: "PAST_24_HOURS"   # или PAST_WEEK
