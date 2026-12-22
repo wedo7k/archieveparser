@@ -34,6 +34,13 @@ _GAMB = re.compile(r"gambl|г[еэ]мбл|i-?gaming|casino|казино|(?<!\w)s
 _seen: set[str] = set()  # уже проверенные ссылки InGame Job, чтобы не открывать их каждый раз
 
 
+_dou_off = False  # DOU отказал этому адресу (403) — до перезапуска больше не спрашиваем
+
+
+class _Denied(Exception):
+    pass
+
+
 def enabled() -> bool:
     return JB.get("enabled", True)
 
@@ -45,6 +52,8 @@ def title_ok(title: str) -> bool:
 
 async def _get(s, url: str) -> str:
     async with s.get(url) as r:
+        if r.status == 403:
+            raise _Denied("HTTP 403")
         if r.status != 200:
             raise RuntimeError(f"HTTP {r.status}")
         return await r.text()
@@ -60,6 +69,9 @@ async def _handle(platform: str, title: str, body: str, url: str) -> bool:
 
 
 async def _dou(s):
+    global _dou_off
+    if _dou_off:
+        return
     fresh = datetime.now(timezone.utc) - timedelta(days=JB.get("max_age_days", 14))
     jobs, failed = {}, 0
     for q in JB.get("dou_queries", DOU_Q):
@@ -70,6 +82,10 @@ async def _dou(s):
                 date = it.findtext("pubDate")
                 if url and title_ok(title) and not (date and parsedate_to_datetime(date) < fresh):
                     jobs[url] = (title, _clean(it.findtext("description")))
+        except _Denied:
+            _dou_off = True
+            log.warning("DOU не пускает этот сервер (403) — источник выключен до перезапуска")
+            break
         except Exception as e:
             failed += 1
             log.warning("DOU '%s' ошибка: %s %s", q, type(e).__name__, e)
